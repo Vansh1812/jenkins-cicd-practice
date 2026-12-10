@@ -42,18 +42,30 @@ pipeline {
             }
         }
 
-        stage('SonarQube Analysis') {
-            steps {
-                echo 'Analyzing code with SonarQube'
+       
+stage('SonarQube Analysis') {
+    steps {
+        echo 'Analyzing code with SonarQube'
 
-                withSonarQubeEnv('SonarQube') {
-                    sh '''
-                        ./mvnw -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar \
+        withSonarQubeEnv('SonarQube') {
+            sh '''
+                if [ -z "$SONAR_AUTH_TOKEN" ]; then
+                    echo "ERROR: Jenkins did not inject SonarQube token"
+                    exit 1
+                fi
+
+                export SONAR_TOKEN="$SONAR_AUTH_TOKEN"
+
+                echo "SonarQube authentication token detected"
+
+                ./mvnw -B \
+                org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar \
                 -Dsonar.projectKey=jenkins-cicd-practice
-                    '''
-                }
-            }
+            '''
         }
+    }
+}
+
 
         stage('Quality Gate') {
             steps {
