@@ -1,4 +1,5 @@
 
+
 pipeline {
 
     agent any
@@ -42,30 +43,28 @@ pipeline {
             }
         }
 
-       
-stage('SonarQube Analysis') {
-    steps {
-        echo 'Analyzing code with SonarQube'
+        stage('SonarQube Analysis') {
+            steps {
+                echo 'Analyzing code with SonarQube'
 
-        withSonarQubeEnv('SonarQube') {
-            sh '''
-                if [ -z "$SONAR_AUTH_TOKEN" ]; then
-                    echo "ERROR: Jenkins did not inject SonarQube token"
-                    exit 1
-                fi
+                withSonarQubeEnv('SonarQube') {
+                    sh '''
+                        if [ -z "$SONAR_AUTH_TOKEN" ]; then
+                            echo "ERROR: Jenkins did not inject SonarQube token"
+                            exit 1
+                        fi
 
-                export SONAR_TOKEN="$SONAR_AUTH_TOKEN"
+                        export SONAR_TOKEN="$SONAR_AUTH_TOKEN"
 
-                echo "SonarQube authentication token detected"
+                        echo "SonarQube authentication token detected"
 
-                ./mvnw -B \
-                org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar \
-                -Dsonar.projectKey=jenkins-cicd-practice
-            '''
+                        ./mvnw -B \
+                        org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar \
+                        -Dsonar.projectKey=jenkins-cicd-practice
+                    '''
+                }
+            }
         }
-    }
-}
-
 
         stage('Quality Gate') {
             steps {
@@ -81,28 +80,31 @@ stage('SonarQube Analysis') {
                     }
                 }
             }
-        }stage('Docker Build') {
-    steps {
-        echo 'Building Docker image'
-        sh '''
-        docker build \
-          -t jenkins-cicd-practice:${BUILD_NUMBER} \
-          .
+        }
 
-        docker tag \
-          jenkins-cicd-practice:${BUILD_NUMBER} \
-          jenkins-cicd-practice:latest
+        stage('Docker Build') {
+            steps {
+                echo 'Building Docker image'
 
-        echo "Docker image built successfully"
+                sh '''
+                    docker build \
+                        -t jenkins-cicd-practice:${BUILD_NUMBER} \
+                        .
 
-        docker images jenkins-cicd-practice
-        '''
-    }
-}
+                    docker tag \
+                        jenkins-cicd-practice:${BUILD_NUMBER} \
+                        jenkins-cicd-practice:latest
 
+                    echo "Docker image built successfully"
+
+                    docker images jenkins-cicd-practice
+                '''
+            }
+        }
     }
 
     post {
+
         always {
             echo 'Publishing test reports'
 
@@ -116,9 +118,7 @@ stage('SonarQube Analysis') {
                 fingerprint: true,
                 allowEmptyArchive: true
             )
-        }
-
-        success {
+        }        success {
             echo 'CI PIPELINE COMPLETED SUCCESSFULLY!'
         }
 
@@ -128,3 +128,4 @@ stage('SonarQube Analysis') {
     }
 }
 
+    
