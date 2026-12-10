@@ -48,8 +48,8 @@ pipeline {
 
                 withSonarQubeEnv('SonarQube') {
                     sh '''
-                        ./mvnw -B sonar:sonar \
-                        -Dsonar.projectKey=jenkins-cicd-practice
+                        ./mvnw -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar \
+                -Dsonar.projectKey=jenkins-cicd-practice
                     '''
                 }
             }
