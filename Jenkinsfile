@@ -118,7 +118,9 @@ pipeline {
                 fingerprint: true,
                 allowEmptyArchive: true
             )
-        }        success {
+        }
+
+        success {
             echo 'CI PIPELINE COMPLETED SUCCESSFULLY!'
         }
 
