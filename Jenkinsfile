@@ -81,7 +81,25 @@ stage('SonarQube Analysis') {
                     }
                 }
             }
-        }
+        }stage('Docker Build') {
+    steps {
+        echo 'Building Docker image'
+        sh '''
+        docker build \
+          -t jenkins-cicd-practice:${BUILD_NUMBER} \
+          .
+
+        docker tag \
+          jenkins-cicd-practice:${BUILD_NUMBER} \
+          jenkins-cicd-practice:latest
+
+        echo "Docker image built successfully"
+
+        docker images jenkins-cicd-practice
+        '''
+    }
+}
+
     }
 
     post {
