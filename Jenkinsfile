@@ -101,14 +101,16 @@ pipeline {
                 '''
             }
        }
-   stage('Trivy Security Scan') {
+ stage('Trivy Security Scan') {
     steps {
         echo 'Scanning Docker image for vulnerabilities'
 
         sh '''
             docker run --rm \
                 -v /var/run/docker.sock:/var/run/docker.sock \
+                -v trivy-cache:/root/.cache/trivy \
                 aquasec/trivy:latest image \
+                --timeout 20m \
                 --scanners vuln \
                 --severity HIGH,CRITICAL \
                 --ignore-unfixed \
@@ -119,7 +121,6 @@ pipeline {
         echo 'Trivy security scan completed successfully'
     }
 }
-
 
 
 
