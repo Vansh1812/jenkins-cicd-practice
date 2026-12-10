@@ -23,7 +23,6 @@ pipeline {
         stage('Build') {
             steps {
                 echo 'Compiling Java application'
-
                 sh 'chmod +x mvnw'
                 sh './mvnw -B clean compile'
             }
@@ -32,7 +31,6 @@ pipeline {
         stage('Unit Tests') {
             steps {
                 echo 'Running JUnit 5 tests'
-
                 sh './mvnw -B test'
             }
         }
@@ -40,14 +38,41 @@ pipeline {
         stage('Package') {
             steps {
                 echo 'Packaging Spring Boot application'
-
                 sh './mvnw -B package -DskipTests'
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                echo 'Analyzing code with SonarQube'
+
+                withSonarQubeEnv('SonarQube') {
+                    sh '''
+                        ./mvnw -B sonar:sonar \
+                        -Dsonar.projectKey=jenkins-cicd-practice
+                    '''
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    script {
+                        def qg = waitForQualityGate()
+
+                        if (qg.status != 'OK') {
+                            error "Quality Gate failed: ${qg.status}"
+                        }
+
+                        echo 'SonarQube Quality Gate passed!'
+                    }
+                }
             }
         }
     }
 
     post {
-
         always {
             echo 'Publishing test reports'
 
@@ -72,3 +97,4 @@ pipeline {
         }
     }
 }
+
