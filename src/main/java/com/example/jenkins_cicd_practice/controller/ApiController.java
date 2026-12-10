@@ -30,7 +30,7 @@ public class ApiController{
             @RequestParam(defaultValue = "Developer") String name) {
 
         return Map.of(
-            "message", "Hello, " + name + "! Welcome to Jenkins CI/CD."
+            "message", "Hello, " + name + "! Welcome to Jenkins CI/CD-automatic build test!."
         );
     }
 }
