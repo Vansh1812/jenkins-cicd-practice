@@ -21,7 +21,7 @@ class ApiControllerTest {
         assertNotNull(response);
         assertEquals("UP", response.get("status"));
         assertEquals(
-            "Application is healthy",
+            "Application is healthy and fine",
             response.get("message")
         );
     }
