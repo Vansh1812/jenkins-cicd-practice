@@ -100,7 +100,53 @@ pipeline {
                     docker images jenkins-cicd-practice
                 '''
             }
+       }
+
+
+    stage('Docker Hub Push') {
+    steps {
+        echo 'Publishing Docker image to Docker Hub'
+
+        withCredentials([
+            usernamePassword(
+                credentialsId: 'dockerhub-credentials',
+                usernameVariable: 'DOCKERHUB_USERNAME',
+                passwordVariable: 'DOCKERHUB_PASSWORD'
+            )
+        ]) {
+            sh '''
+                set -e
+
+                export DOCKER_CONFIG=$(mktemp -d)
+                trap 'docker logout || true; rm -rf "$DOCKER_CONFIG"' EXIT
+
+                echo "$DOCKERHUB_PASSWORD" | docker login \
+                    --username "$DOCKERHUB_USERNAME" \
+                    --password-stdin
+
+                docker tag \
+                    jenkins-cicd-practice:${BUILD_NUMBER} \
+                    "$DOCKERHUB_USERNAME/jenkins-cicd-practice:${BUILD_NUMBER}"
+
+                docker tag \
+                    jenkins-cicd-practice:${BUILD_NUMBER} \
+                    "$DOCKERHUB_USERNAME/jenkins-cicd-practice:latest"
+
+                docker push \
+                    "$DOCKERHUB_USERNAME/jenkins-cicd-practice:${BUILD_NUMBER}"
+
+                docker push \
+                    "$DOCKERHUB_USERNAME/jenkins-cicd-practice:latest"
+
+                echo "Docker image successfully published!"
+            '''
         }
+    }
+}
+
+
+
+
     }
 
     post {
