@@ -15,7 +15,7 @@ public class ApiController{
     public Map<String, String> health() {
         return Map.of(
             "status", "UP",
-            "message", "Application is healthy"
+            "message", "Application is healthy and fine"
         );
     }
     @GetMapping("/api/info")
