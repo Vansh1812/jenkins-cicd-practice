@@ -101,6 +101,27 @@ pipeline {
                 '''
             }
        }
+   stage('Trivy Security Scan') {
+    steps {
+        echo 'Scanning Docker image for vulnerabilities'
+
+        sh '''
+            docker run --rm \
+                -v /var/run/docker.sock:/var/run/docker.sock \
+                aquasec/trivy:latest image \
+                --scanners vuln \
+                --severity HIGH,CRITICAL \
+                --ignore-unfixed \
+                --exit-code 1 \
+                jenkins-cicd-practice:${BUILD_NUMBER}
+        '''
+
+        echo 'Trivy security scan completed successfully'
+    }
+}
+
+
+
 
 
     stage('Docker Hub Push') {
