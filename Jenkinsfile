@@ -1,11 +1,10 @@
 
-
 pipeline {
-
     agent any
 
     options {
         skipDefaultCheckout(true)
+        timestamps()
     }
 
     triggers {
@@ -24,8 +23,10 @@ pipeline {
         stage('Build') {
             steps {
                 echo 'Compiling Java application'
-                sh 'chmod +x mvnw'
-                sh './mvnw -B clean compile'
+                sh '''
+                    chmod +x mvnw
+                    ./mvnw -B clean compile
+                '''
             }
         }
 
@@ -50,17 +51,15 @@ pipeline {
                 withSonarQubeEnv('SonarQube') {
                     sh '''
                         if [ -z "$SONAR_AUTH_TOKEN" ]; then
-                            echo "ERROR: Jenkins did not inject SonarQube token"
+                            echo "ERROR: SonarQube token missing"
                             exit 1
                         fi
 
                         export SONAR_TOKEN="$SONAR_AUTH_TOKEN"
 
-                        echo "SonarQube authentication token detected"
-
                         ./mvnw -B \
-                        org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar \
-                        -Dsonar.projectKey=jenkins-cicd-practice
+                          org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar \
+                          -Dsonar.projectKey=jenkins-cicd-practice
                     '''
                 }
             }
@@ -88,91 +87,140 @@ pipeline {
 
                 sh '''
                     docker build \
-                        -t jenkins-cicd-practice:${BUILD_NUMBER} \
-                        .
+                      -t jenkins-cicd-practice:${BUILD_NUMBER} \
+                      .
 
                     docker tag \
-                        jenkins-cicd-practice:${BUILD_NUMBER} \
-                        jenkins-cicd-practice:latest
-
-                    echo "Docker image built successfully"
+                      jenkins-cicd-practice:${BUILD_NUMBER} \
+                      jenkins-cicd-practice:latest
 
                     docker images jenkins-cicd-practice
                 '''
             }
-       }
- stage('Trivy Security Scan') {
-    steps {
-        echo 'Scanning Docker image for vulnerabilities'
-
-        sh '''
-            docker run --rm \
-                -v /var/run/docker.sock:/var/run/docker.sock \
-                -v trivy-cache:/root/.cache/trivy \
-                aquasec/trivy:latest image \
-                --timeout 20m \
-                --scanners vuln \
-                --severity HIGH,CRITICAL \
-                --ignore-unfixed \
-                --exit-code 1 \
-                jenkins-cicd-practice:${BUILD_NUMBER}
-        '''
-
-        echo 'Trivy security scan completed successfully'
-    }
-}
-
-
-
-
-    stage('Docker Hub Push') {
-    steps {
-        echo 'Publishing Docker image to Docker Hub'
-
-        withCredentials([
-            usernamePassword(
-                credentialsId: 'dockerhub-credentials',
-                usernameVariable: 'DOCKERHUB_USERNAME',
-                passwordVariable: 'DOCKERHUB_PASSWORD'
-            )
-        ]) {
-            sh '''
-                set -e
-
-                export DOCKER_CONFIG=$(mktemp -d)
-                trap 'docker logout || true; rm -rf "$DOCKER_CONFIG"' EXIT
-
-                echo "$DOCKERHUB_PASSWORD" | docker login \
-                    --username "$DOCKERHUB_USERNAME" \
-                    --password-stdin
-
-                docker tag \
-                    jenkins-cicd-practice:${BUILD_NUMBER} \
-                    "$DOCKERHUB_USERNAME/jenkins-cicd-practice:${BUILD_NUMBER}"
-
-                docker tag \
-                    jenkins-cicd-practice:${BUILD_NUMBER} \
-                    "$DOCKERHUB_USERNAME/jenkins-cicd-practice:latest"
-
-                docker push \
-                    "$DOCKERHUB_USERNAME/jenkins-cicd-practice:${BUILD_NUMBER}"
-
-                docker push \
-                    "$DOCKERHUB_USERNAME/jenkins-cicd-practice:latest"
-
-                echo "Docker image successfully published!"
-            '''
         }
-    }
-}
 
+        stage('Trivy Security Scan') {
+            steps {
+                echo 'Scanning Docker image for vulnerabilities'
 
+                sh '''
+                    docker run --rm \
+                      -v /var/run/docker.sock:/var/run/docker.sock \
+                      -v trivy-cache:/root/.cache/trivy \
+                      aquasec/trivy:latest image \
+                      --timeout 20m \
+                      --scanners vuln \
+                      --severity HIGH,CRITICAL \
+                      --ignore-unfixed \
+                      --exit-code 1 \
+                      jenkins-cicd-practice:${BUILD_NUMBER}
+                '''
 
+                echo 'Trivy security scan completed successfully'
+            }
+        }
 
+        stage('Docker Hub Push') {
+            steps {
+                echo 'Publishing Docker image to Docker Hub'
+
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKERHUB_USERNAME',
+                        passwordVariable: 'DOCKERHUB_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        set -eu
+
+                        export DOCKER_CONFIG=$(mktemp -d)
+                        trap 'docker logout >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+
+                        echo "$DOCKERHUB_PASSWORD" | docker login \
+                          --username "$DOCKERHUB_USERNAME" \
+                          --password-stdin
+
+                        docker tag \
+                          jenkins-cicd-practice:${BUILD_NUMBER} \
+                          "$DOCKERHUB_USERNAME/jenkins-cicd-practice:${BUILD_NUMBER}"
+
+                        docker tag \
+                          jenkins-cicd-practice:${BUILD_NUMBER} \
+                          "$DOCKERHUB_USERNAME/jenkins-cicd-practice:latest"
+
+                        docker push \
+                          "$DOCKERHUB_USERNAME/jenkins-cicd-practice:${BUILD_NUMBER}"
+
+                        docker push \
+                          "$DOCKERHUB_USERNAME/jenkins-cicd-practice:latest"
+
+                        echo "Docker Hub push completed!"
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                echo 'Deploying application to Minikube'
+
+                withEnv([
+                    'KUBECONFIG=/var/jenkins_home/.kube/config',
+                    "IMAGE=vansh1812/jenkins-cicd-practice:${BUILD_NUMBER}"
+                ]) {
+                    sh '''
+                        set -eu
+
+                        echo "Target image: $IMAGE"
+
+                        echo "Checking Kubernetes connection..."
+                        kubectl get nodes
+
+                        echo "Rendering Kubernetes deployment manifest..."
+                        sed "s|image: vansh1812/jenkins-cicd-practice:latest|image: $IMAGE|" \
+                          k8s/deployment.yaml > deployment-rendered.yaml
+
+                        echo "Applying Kubernetes Deployment..."
+                        kubectl apply -f deployment-rendered.yaml
+
+                        echo "Applying Kubernetes Service..."
+                        kubectl apply -f k8s/service.yaml
+
+                        echo "Waiting for deployment rollout..."
+
+                        if ! kubectl rollout status \
+                          deployment/jenkins-cicd-app \
+                          --timeout=180s; then
+
+                            echo "Deployment failed. Attempting rollback..."
+
+                            kubectl rollout undo deployment/jenkins-cicd-app || true
+
+                            kubectl rollout status \
+                              deployment/jenkins-cicd-app \
+                              --timeout=180s || true
+
+                            exit 1
+                        fi
+
+                        echo "Checking application pods..."
+                        kubectl get pods -l app=jenkins-cicd-app -o wide
+
+                        echo "Checking deployment..."
+                        kubectl get deployment jenkins-cicd-app
+
+                        echo "Checking service..."
+                        kubectl get service jenkins-cicd-service
+
+                        echo "Kubernetes deployment successful!"
+                    '''
+                }
+            }
+        }
     }
 
     post {
-
         always {
             echo 'Publishing test reports'
 
@@ -189,13 +237,12 @@ pipeline {
         }
 
         success {
-            echo 'CI PIPELINE COMPLETED SUCCESSFULLY!'
+            echo 'CI/CD PIPELINE COMPLETED SUCCESSFULLY!'
         }
 
         failure {
-            echo 'CI PIPELINE FAILED! Check the console logs.'
+            echo 'CI/CD PIPELINE FAILED! Check the console logs.'
         }
     }
 }
 
-    
